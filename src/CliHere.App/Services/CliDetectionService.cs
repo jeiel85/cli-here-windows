@@ -25,6 +25,24 @@ public sealed class CliDetectionService
         };
     }
 
+    internal const int VersionProbeTimeoutMilliseconds = 2000;
+
+    private static void KillProbe(Process process)
+    {
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException)
+        {
+            // The process exited between the timeout and the kill.
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // Access denied while terminating; the probe result is discarded either way.
+        }
+    }
+
     private static string? DetectVersion(string executablePath)
     {
         try
@@ -55,11 +73,32 @@ public sealed class CliDetectionService
                             WorkingDirectory = directory,
                         };
 
-                        using Process process = Process.Start(psi);
+                        using Process? process = Process.Start(psi);
                         if (process is null) continue;
 
-                        string output = process.StandardOutput.ReadToEnd();
-                        process.WaitForExit(2000);
+                        // Read both pipes asynchronously so the timeout below is actually
+                        // enforced: a synchronous ReadToEnd blocks until the CLI exits, which
+                        // froze the settings window forever when a CLI did not exit on a
+                        // version flag (detection runs on the UI thread).
+                        Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+                        // stderr is drained only so a chatty CLI cannot block on a full pipe.
+                        _ = process.StandardError.ReadToEndAsync();
+
+                        if (!process.WaitForExit(VersionProbeTimeoutMilliseconds))
+                        {
+                            KillProbe(process);
+                            // A CLI that hangs on one version flag is likely to hang on the
+                            // others too; stop probing instead of waiting once per flag.
+                            return null;
+                        }
+
+                        if (!outputTask.Wait(VersionProbeTimeoutMilliseconds))
+                        {
+                            // A grandchild still holds the pipe open; give up on this probe.
+                            continue;
+                        }
+
+                        string output = outputTask.Result;
 
                         if (!string.IsNullOrWhiteSpace(output))
                         {

@@ -30,14 +30,16 @@ public sealed class ContextMenuRegistryService
 
     public void RemoveAll()
     {
-        RemoveOwnedKeys(Registry.LocalMachine, BackgroundPath);
-        RemoveOwnedKeys(Registry.LocalMachine, FolderPath);
-        RemoveOwnedKeys(Registry.LocalMachine, DesktopBackgroundPath);
+        // The HKLM entries are the live menu: a failure here must reach the caller, otherwise
+        // "Remove" reports success while the menu items are still registered.
+        RemoveOwnedKeys(Registry.LocalMachine, BackgroundPath, bestEffort: false);
+        RemoveOwnedKeys(Registry.LocalMachine, FolderPath, bestEffort: false);
+        RemoveOwnedKeys(Registry.LocalMachine, DesktopBackgroundPath, bestEffort: false);
 
         // Best-effort cleanup of legacy HKCU registrations from prior versions of the app.
-        RemoveOwnedKeys(Registry.CurrentUser, LegacyHkcuBackgroundParentPath);
-        RemoveOwnedKeys(Registry.CurrentUser, LegacyHkcuFolderParentPath);
-        RemoveOwnedKeys(Registry.CurrentUser, LegacyHkcuDesktopParentPath);
+        RemoveOwnedKeys(Registry.CurrentUser, LegacyHkcuBackgroundParentPath, bestEffort: true);
+        RemoveOwnedKeys(Registry.CurrentUser, LegacyHkcuFolderParentPath, bestEffort: true);
+        RemoveOwnedKeys(Registry.CurrentUser, LegacyHkcuDesktopParentPath, bestEffort: true);
         RemoveSubKeyIfExists(Registry.CurrentUser, LegacyHkcuBackgroundStorePath);
         RemoveSubKeyIfExists(Registry.CurrentUser, LegacyHkcuFolderStorePath);
     }
@@ -76,7 +78,7 @@ public sealed class ContextMenuRegistryService
         commandKey.SetValue(string.Empty, BuildLauncherCommand(executablePath, cliId, argumentToken), RegistryValueKind.String);
     }
 
-    private static void RemoveOwnedKeys(RegistryKey hive, string basePath)
+    private static void RemoveOwnedKeys(RegistryKey hive, string basePath, bool bestEffort)
     {
         try
         {
@@ -94,7 +96,7 @@ public sealed class ContextMenuRegistryService
                 }
             }
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException) when (bestEffort)
         {
             // Caller is non-elevated and best-effort cleanup of legacy keys is allowed to fail.
         }

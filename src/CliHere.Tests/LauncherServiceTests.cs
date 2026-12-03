@@ -85,6 +85,30 @@ public sealed class LauncherServiceTests
         Assert.Equal("claude", fakeLauncher.LastCommand);
     }
 
+    [Theory]
+    [InlineData("D:\"", @"D:\")]
+    [InlineData("d:", @"d:\")]
+    [InlineData(@"C:\Work Folder", @"C:\Work Folder")]
+    [InlineData("C:\\Work Folder\"", @"C:\Work Folder")]
+    [InlineData(@"\\server\share", @"\\server\share")]
+    public void NormalizeFolderArgument_RepairsExplorerDriveRootArgument(string raw, string expected)
+    {
+        Assert.Equal(expected, LauncherService.NormalizeFolderArgument(raw));
+    }
+
+    [Fact]
+    public void RunCli_WhenExplorerPassesDriveRoot_LaunchesInDriveRoot()
+    {
+        LauncherService service = CreateService(out FakeTerminalLauncher fakeLauncher);
+        string driveRoot = Path.GetPathRoot(Path.GetTempPath())!;
+
+        // Explorer runs: "CliHere.exe" run codex "C:\"  ->  the process receives  C:"
+        string[] received = CommandLineParser.Split($"run codex \"{driveRoot}\"");
+        service.RunCli(received[1], received[2]);
+
+        Assert.Equal(driveRoot, fakeLauncher.LastWorkingDirectory);
+    }
+
     private static LauncherService CreateService(out FakeTerminalLauncher fakeLauncher)
     {
         fakeLauncher = new FakeTerminalLauncher();

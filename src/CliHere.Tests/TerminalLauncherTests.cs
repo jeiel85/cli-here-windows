@@ -150,6 +150,108 @@ public sealed class TerminalLauncherTests
         Assert.Contains("bash", psi.FileName, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData(@"D:\")]
+    [InlineData(@"C:\Work Folder\")]
+    [InlineData(@"C:\한글 폴더\프로젝트 (1)")]
+    [InlineData(@"C:\a & b\100% done\x;y")]
+    [InlineData(@"C:\odd\\""quote")]
+    [InlineData("")]
+    public void Quote_RoundTripsThroughWindowsArgumentParser(string value)
+    {
+        string[] parsed = CommandLineParser.Split($"{TerminalLauncher.Quote(value)} next");
+
+        Assert.Equal([value, "next"], parsed);
+    }
+
+    [Fact]
+    public void CreateStartInfo_WhenGitBashAndDriveRoot_PassesRootAsSingleArgument()
+    {
+        using PathScope pathScope = PathScope.CreateEmpty();
+
+        ProcessStartInfo psi = TerminalLauncher.CreateStartInfo(
+            TerminalMode.GitBash,
+            runAsAdministrator: false,
+            workingDirectory: @"D:\",
+            command: "gemini");
+
+        Assert.Equal(["--cd", @"D:\", "-c", "gemini"], CommandLineParser.Split(psi.Arguments));
+    }
+
+    [Fact]
+    public void CreateStartInfo_WhenWindowsTerminalAndDriveRoot_PassesRootToStartingDirectory()
+    {
+        using PathScope pathScope = new(CreateTempDirectoryWith("wt.exe"));
+
+        ProcessStartInfo psi = TerminalLauncher.CreateStartInfo(
+            TerminalMode.WindowsTerminal,
+            runAsAdministrator: false,
+            workingDirectory: @"D:\",
+            command: "codex");
+
+        string[] argv = CommandLineParser.Split(psi.Arguments);
+        Assert.Equal("wt.exe", psi.FileName);
+        Assert.Equal(["-d", @"D:\", "powershell.exe"], argv[..3]);
+        Assert.Equal("codex", argv[^1]);
+    }
+
+    [Fact]
+    public void CreateStartInfo_WhenWindowsTerminalAndFolderHasSemicolon_EscapesWtDelimiter()
+    {
+        using PathScope pathScope = new(CreateTempDirectoryWith("wt.exe"));
+
+        ProcessStartInfo psi = TerminalLauncher.CreateStartInfo(
+            TerminalMode.WindowsTerminal,
+            runAsAdministrator: false,
+            workingDirectory: @"C:\work\a;calc.exe",
+            command: "codex");
+
+        string[] argv = CommandLineParser.Split(psi.Arguments);
+        // wt.exe starts a new subcommand at every ';' not preceded by '\', and turns "\;" into ";".
+        Assert.All(argv, arg => Assert.DoesNotMatch(@"(^|[^\\]);", arg));
+        Assert.Equal(@"C:\work\a\;calc.exe", argv[1]);
+    }
+
+    [Fact]
+    public void ResolvePowerShellCommand_WhenExplicitPathWithSpacesExists_InvokesItAsLiteral()
+    {
+        string toolPath = Path.Combine(CreateTempDirectoryWith("my tool.exe"), "my tool.exe");
+
+        Assert.Equal($"& {TerminalLauncher.QuotePowerShellLiteral(toolPath)}", TerminalLauncher.ResolvePowerShellCommand(toolPath));
+        Assert.Equal($"& {TerminalLauncher.QuotePowerShellLiteral(toolPath)}", TerminalLauncher.ResolvePowerShellCommand($"\"{toolPath}\""));
+    }
+
+    [Fact]
+    public void ResolvePowerShellCommand_WhenPathIncludesArguments_LeavesCommandUnchanged()
+    {
+        string command = @"C:\tools\tool.exe --flag";
+
+        Assert.Equal(command, TerminalLauncher.ResolvePowerShellCommand(command));
+    }
+
+    [Fact]
+    public void CreateStartInfo_WhenCmdModeAndExplicitPathWithSpaces_QuotesExecutable()
+    {
+        using PathScope pathScope = PathScope.CreateEmpty();
+        string toolPath = Path.Combine(CreateTempDirectoryWith("my tool.exe"), "my tool.exe");
+
+        ProcessStartInfo psi = TerminalLauncher.CreateStartInfo(
+            TerminalMode.Cmd,
+            runAsAdministrator: false,
+            workingDirectory: @"C:\Work Folder",
+            command: toolPath);
+
+        Assert.EndsWith($"&& \"{toolPath}\"", psi.Arguments, StringComparison.Ordinal);
+    }
+
+    private static string CreateTempDirectoryWith(string fileName)
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "CliHere.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        File.WriteAllText(Path.Combine(tempDir, fileName), string.Empty);
+        return tempDir;
+    }
+
     private sealed class PathScope : IDisposable
     {
         private readonly string? _originalPath;
