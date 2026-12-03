@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Right-clicking the background of a drive root (for example `D:\`) no longer fails with "Folder path is invalid": Explorer's `"D:\"` argument was parsed as `D:"`.
+- Windows Terminal and Git Bash modes now pass drive-root and other trailing-backslash folders correctly.
+- Custom CLIs configured with a full executable path containing spaces (for example `C:\Program Files\Tool\tool.exe`) now launch in PowerShell, Windows Terminal, and CMD modes.
+- CLI version detection now enforces its 2-second timeout and stops a probe that never exits, instead of freezing the settings window.
+- "Remove" no longer reports success when removing the system-wide (HKLM) menu entries failed.
+
+### Security
+
+- Windows Terminal mode escapes `;` in folder paths and commands. Previously a folder named like `a;calc.exe` was split by `wt.exe` into an extra subcommand that ran another program.
+
 ## v0.3.0 - 2026-06-16
 
 ### Changed

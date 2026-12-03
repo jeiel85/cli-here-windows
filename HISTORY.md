@@ -1,5 +1,19 @@
 # History
 
+## 2026-12-03
+
+- 작업: 명령줄 인용·드라이브 루트 경로·버전 감지 타임아웃·레지스트리 해제 오류 처리 결함 수정
+- 변경 파일:
+  - src/CliHere.App/Services/TerminalLauncher.cs (Windows 인자 규칙에 맞는 `Quote`, wt `;` 이스케이프, 공백 포함 전체 경로 실행 파일 처리)
+  - src/CliHere.App/Services/LauncherService.cs (탐색기가 넘긴 `D:"` 형태 드라이브 루트 인자 복원)
+  - src/CliHere.App/Services/CliDetectionService.cs (버전 확인 프로세스 타임아웃 실제 적용·종료)
+  - src/CliHere.App/Services/ContextMenuRegistryService.cs (HKLM 해제 실패를 호출자에게 전달)
+  - src/CliHere.Tests/* (CommandLineToArgvW 기반 회귀 테스트)
+- 검증:
+  - dotnet test --configuration Release (로컬 통과, CI 확인)
+- 결과: 성공
+- 후속 작업: Git Bash 모드에서 공백 포함 전체 경로 커스텀 CLI는 미처리(백슬래시 경로를 bash 문법으로 바꿔야 함)
+
 ## 2026-06-16
 
 - 작업: 깃허브 저장소 설명 및 토픽 설정, 리드미 파일 최신화
